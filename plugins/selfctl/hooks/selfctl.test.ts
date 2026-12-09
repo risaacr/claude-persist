@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { ALLOWED, createSelfctl, parseLaneFile } from './core'
+import { ALLOWED, OPT_IN, allowedNow, createSelfctl, parseLaneFile, parseUnsafe, runDescription } from './core'
 import type { Config, Ports, Usage } from './core'
 
 // Handler logic against stubbed `$` ports: nothing here touches a real session, tmux or file
@@ -21,7 +21,7 @@ function fake(over: { cfg?: Partial<Config>; files?: Record<string, string>; sur
     tokens: 150_000 as number | undefined,
     unreportedReads: 0, // usage() reports no size for this many reads (as right after /clear)
     surfaces: over.surfaces ?? ['terminal'],
-    list: [...ALLOWED, 'login', 'rewind', 'resume', 'exit', 'config', 'help'],
+    list: [...ALLOWED, ...OPT_IN, 'login', 'rewind', 'resume', 'exit', 'config', 'help'],
     listThrows: false,
     readThrows: false,
     writeThrows: false,
@@ -98,6 +98,7 @@ function fake(over: { cfg?: Partial<Config>; files?: Record<string, string>; sur
     noCompactFile: '/etc/no-compact-lanes.txt',
     logDir: '/var/selfctl',
     lane: 'loop',
+    allowUnsafe: ['effort', 'model', 'fast'], // the handler tests below use effort/model as ordinary commands; the opt-in tests set their own
     ...over.cfg,
   }
   const ctl = createSelfctl(cfg)
@@ -137,6 +138,64 @@ test('allowlist: the commands that stay with the person are refused by name, wit
     const r = await f.call({ command })
     expect((r as { deny: string }).deny).toContain('stays with the person')
   }
+})
+
+test('default allowlist is exactly compact, clear, autocompact, recap, context, rename', () => {
+  expect([...ALLOWED]).toEqual(['compact', 'clear', 'autocompact', 'recap', 'context', 'rename'])
+  expect(allowedNow({ allowUnsafe: [] })).toEqual([...ALLOWED])
+  expect([...OPT_IN]).toEqual(['effort', 'model', 'fast'])
+})
+
+test('default: effort, model and fast are refused with the reason and the opt-in name; nothing is queued or run', async () => {
+  const f = fake({ cfg: { allowUnsafe: [] } })
+  for (const [command, args, why] of [
+    ['effort', 'low', 'machine default'],
+    ['model', 'opus', 'dialog'],
+    ['fast', 'on', 'metered'],
+    ['/EFFORT', 'low', 'machine default'],
+  ] as const) {
+    const r = await f.call({ command, args })
+    expect(denied(r)).toBe(true)
+    expect((r as { deny: string }).deny).toContain('off by default')
+    expect((r as { deny: string }).deny).toContain(why)
+    expect((r as { deny: string }).deny).toContain('SELFCTL_ALLOW_UNSAFE')
+  }
+  expect(f.ctl._queue().length).toBe(0)
+  await f.complete()
+  expect(f.log.length).toBe(0)
+})
+
+test('opt-in enables only the commands it names', async () => {
+  const one = fake({ cfg: { allowUnsafe: ['effort'] } })
+  expect(denied(await one.call({ command: 'effort', args: 'low' }))).toBe(false)
+  expect(denied(await one.call({ command: 'model', args: 'opus' }))).toBe(true)
+  expect(denied(await one.call({ command: 'fast', args: 'on' }))).toBe(true)
+  const two = fake({ cfg: { allowUnsafe: ['model', 'fast'] } })
+  expect(denied(await two.call({ command: 'effort', args: 'low' }))).toBe(true)
+  expect(denied(await two.call({ command: 'model', args: 'opus' }))).toBe(false)
+  expect(denied(await two.call({ command: 'fast', args: 'on' }))).toBe(false)
+  // naming one never unlocks the never-list or anything else
+  const odd = fake({ cfg: { allowUnsafe: ['effort'] } })
+  expect(denied(await odd.call({ command: 'login' }))).toBe(true)
+  expect(denied(await odd.call({ command: 'config' }))).toBe(true)
+})
+
+test('SELFCTL_ALLOW_UNSAFE parsing keeps only the opt-in names', () => {
+  expect(parseUnsafe('effort,model')).toEqual(['effort', 'model'])
+  expect(parseUnsafe(' Effort , bogus,login, fast ')).toEqual(['effort', 'fast'])
+  expect(parseUnsafe('compact,rewind,exit')).toEqual([])
+  expect(parseUnsafe('')).toEqual([])
+  expect(parseUnsafe(undefined)).toEqual([])
+})
+
+test('the tool description lists what is enabled and says why the rest is not', () => {
+  const d = runDescription(allowedNow({ allowUnsafe: [] }))
+  expect(d).toContain('compact, clear, autocompact, recap, context, rename')
+  expect(d).not.toMatch(/command: one of [^.]*(effort|model|fast)/)
+  expect(d).toContain('effort, model and fast are not available here')
+  const o = runDescription(allowedNow({ allowUnsafe: ['effort'] }))
+  expect(o).toContain('rename, effort')
+  expect(o).toContain('enabled on this machine by an operator opt-in')
 })
 
 test('allowlist: every listed command is accepted, with a slash or capitals too', async () => {

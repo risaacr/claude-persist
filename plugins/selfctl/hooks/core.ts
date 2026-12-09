@@ -2,18 +2,21 @@
 // injected through `Ports`, so tests drive it with stubbed `$` objects and the hooks module
 // (register.ts) wires the real `$` in. Nothing here reads the environment: the adapter does.
 
-export const ALLOWED = [
-  'compact',
-  'clear',
-  'effort',
-  'model',
-  'autocompact',
-  'recap',
-  'context',
-  'fast',
-  'rename',
-] as const
-export type Allowed = (typeof ALLOWED)[number]
+// The default allowlist. effort and model are SAVED by Claude Code as the machine default for every future session
+// (and model blocks on a dialog); fast spends metered credits. They stay implemented behind an explicit opt-in.
+export const ALLOWED = ['compact', 'clear', 'autocompact', 'recap', 'context', 'rename'] as const
+export const OPT_IN = ['effort', 'model', 'fast'] as const
+export type Allowed = (typeof ALLOWED)[number] | (typeof OPT_IN)[number]
+
+// SELFCTL_ALLOW_UNSAFE=effort,model -> ['effort', 'model']; only names of OPT_IN count, anything else is dropped.
+export function parseUnsafe(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map(n => n.trim().toLowerCase())
+    .filter(n => (OPT_IN as readonly string[]).includes(n))
+}
+
+export const allowedNow = (cfg: { allowUnsafe: readonly string[] }): string[] => [...ALLOWED, ...OPT_IN.filter(c => cfg.allowUnsafe.includes(c))]
 
 // Named so the refusal can say why: these stay on a person or on tmux.
 export const NEVER = ['login', 'logout', 'rewind', 'resume', 'exit', 'quit']
@@ -36,6 +39,7 @@ export type Config = {
   noCompactFile: string
   logDir: string
   lane?: string // tmux session name, resolved by the adapter
+  allowUnsafe: readonly string[] // SELFCTL_ALLOW_UNSAFE: which of OPT_IN are enabled (none by default)
   viaCommandRun?: boolean // measurement hook (SELFCTL_COMPACT_VIA=command): compact through /compact, never session.compact
 }
 
@@ -180,10 +184,13 @@ export function createSelfctl(cfg: Config) {
     const unknown = Object.keys(e).filter(k => !FIELDS.includes(k) && !RESERVED.includes(k))
     if (unknown.length) return refused(`unknown field ${unknown.join(', ')}; the fields are ${FIELDS.join(', ')}`)
     const raw = str(e.command)
-    if (raw === undefined || raw.trim() === '') return refused('command is required, one of: ' + ALLOWED.join(', '))
+    if (raw === undefined || raw.trim() === '') return refused('command is required, one of: ' + allowedNow(cfg).join(', '))
     const command = raw.trim().replace(/^\//, '').toLowerCase()
     if (NEVER.includes(command)) return refused(`/${command} stays with the person (or tmux); it is never run by a tool`)
-    if (!(ALLOWED as readonly string[]).includes(command)) return refused(`/${command} is not allowed; the allowlist is ${ALLOWED.join(', ')}`)
+    if ((OPT_IN as readonly string[]).includes(command) && !allowedNow(cfg).includes(command)) {
+      return refused(`/${command} is off by default (${command === 'fast' ? 'it spends metered credits' : 'Claude Code saves it as the machine default for every future session' + (command === 'model' ? ', and it blocks on a dialog' : '')}); an operator enables it with SELFCTL_ALLOW_UNSAFE=${command}. The allowlist here is ${allowedNow(cfg).join(', ')}`)
+    }
+    if (!allowedNow(cfg).includes(command)) return refused(`/${command} is not allowed; the allowlist is ${allowedNow(cfg).join(', ')}`)
     const cmd = command as Allowed
     if (e.args !== undefined && typeof e.args !== 'string') return refused('args must be a string')
     const args = (str(e.args) ?? '').trim()
@@ -462,17 +469,23 @@ export function createSelfctl(cfg: Config) {
   return { onToolCall, onTurnComplete, onStatus, _queue: () => queue }
 }
 
-export const RUN_DESCRIPTION =
-  'Run a slash command on YOUR OWN session without typing into your terminal. command: one of ' +
-  ALLOWED.join(', ') +
-  '. args: what you would type after the name (for compact: what the summary must keep, e.g. "keep: open asks, file paths, the next step"; ' +
-  'for effort: low|medium|high|xhigh|max; for model: a model id or alias). The command is queued and runs when THIS turn ends, so call it ' +
-  'as the last action of the turn and then end the turn with one short line. then: optional plain-text prompt (not starting with "/") that is ' +
-  'submitted as your next prompt after the command has run, e.g. after compact or clear so you keep working; without it you wait for a new prompt. ' +
-  'Limits: compact at most once per 90 minutes (never within 15) and 3 per session, never on a lane listed in no-compact-lanes (clear too), a few requests per minute; ' +
-  'override: true skips only the 90-minute wait, for the task-end rule (self-compact --taskend: +75k of growth) or when the person asked; never inside 15 minutes of the last compaction. ' +
-  'effort and model are saved as the machine default for new sessions (Claude Code does that), and model opens a confirmation dialog in a terminal session that a person must answer: use them rarely and put the old value back. ' +
-  'login, rewind, resume, exit and anything not listed are refused.'
+export function runDescription(allowed: readonly string[]): string {
+  const unsafe = allowed.filter(c => (OPT_IN as readonly string[]).includes(c))
+  return (
+    'Run a slash command on YOUR OWN session without typing into your terminal. command: one of ' +
+    allowed.join(', ') +
+    '. args: what you would type after the name (for compact: what the summary must keep, e.g. "keep: open asks, file paths, the next step"; ' +
+    'for rename: the new name). The command is queued and runs when THIS turn ends, so call it ' +
+    'as the last action of the turn and then end the turn with one short line. then: optional plain-text prompt (not starting with "/") that is ' +
+    'submitted as your next prompt after the command has run, e.g. after compact or clear so you keep working; without it you wait for a new prompt. ' +
+    'Limits: compact at most once per 90 minutes (never within 15) and 3 per session, never on a lane listed in no-compact-lanes (clear too), a few requests per minute; ' +
+    'override: true skips only the 90-minute wait, for the task-end rule (self-compact --taskend: +75k of growth) or when the person asked; never inside 15 minutes of the last compaction. ' +
+    (unsafe.length
+      ? `${unsafe.join(', ')} ${unsafe.length > 1 ? 'are' : 'is'} enabled on this machine by an operator opt-in: effort and model are saved as the machine default for new sessions, model opens a confirmation dialog a person must answer, fast spends metered credits. Use them only when asked. `
+      : 'effort, model and fast are not available here (they change shared defaults or spend credits). ') +
+    'login, rewind, resume, exit and anything not listed are refused.'
+  )
+}
 
 export const STATUS_DESCRIPTION =
   'Read selfctl state: queued commands, compactions used and minutes since the last one, and the last result of a command (tokens before/after, text or error). Call it after a compact, clear or model change to confirm it took effect.'

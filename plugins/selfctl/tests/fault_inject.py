@@ -14,7 +14,14 @@ CLAUDE = sys.argv[sys.argv.index("--claude") + 1] if "--claude" in sys.argv else
 
 # (name, file, exact text in the source, replacement)
 MUTANTS = [
-    ("allowlist-removed", "hooks/core.ts", "if (!(ALLOWED as readonly string[]).includes(command))", "if (false)"),
+    ("allowlist-removed", "hooks/core.ts", "if (!allowedNow(cfg).includes(command)) return refused(`/${command} is not allowed", "if (false) return refused(`/${command} is not allowed"),
+    ("default-allowlist-contains-effort", "hooks/core.ts", "export const ALLOWED = ['compact', 'clear', 'autocompact', 'recap', 'context', 'rename'] as const", "export const ALLOWED = ['compact', 'clear', 'autocompact', 'recap', 'context', 'rename', 'effort'] as const"),
+    ("default-allowlist-contains-model", "hooks/core.ts", "export const ALLOWED = ['compact', 'clear', 'autocompact', 'recap', 'context', 'rename'] as const", "export const ALLOWED = ['compact', 'clear', 'autocompact', 'recap', 'context', 'rename', 'model'] as const"),
+    ("default-allowlist-contains-fast", "hooks/core.ts", "export const ALLOWED = ['compact', 'clear', 'autocompact', 'recap', 'context', 'rename'] as const", "export const ALLOWED = ['compact', 'clear', 'autocompact', 'recap', 'context', 'rename', 'fast'] as const"),
+    ("opt-in-ignored-everything-on", "hooks/core.ts", "OPT_IN.filter(c => cfg.allowUnsafe.includes(c))", "OPT_IN.filter(() => true)"),
+    ("opt-in-one-name-enables-all", "hooks/core.ts", "OPT_IN.filter(c => cfg.allowUnsafe.includes(c))", "OPT_IN.filter(() => cfg.allowUnsafe.length > 0)"),
+    ("opt-in-parse-accepts-any-name", "hooks/core.ts", ".filter(n => (OPT_IN as readonly string[]).includes(n))", ".filter(n => n !== '')"),
+    ("opt-in-refusal-silent-allow", "hooks/core.ts", "if ((OPT_IN as readonly string[]).includes(command) && !allowedNow(cfg).includes(command)) {", "if (false) {"),
     ("never-list-removed", "hooks/core.ts", "if (NEVER.includes(command))", "if (false)"),
     ("live-list-ignored", "hooks/core.ts", "if (!live.some(c => c.name === cmd))", "if (false)"),
     ("live-list-error-fails-open", "hooks/core.ts", "return refused(`could not read this session's command list", "live = [{ name: command }]; if (false) return refused(`could not read this session's command list"),

@@ -1,5 +1,5 @@
 import type { EngineInterface as Engine, Register } from 'claude-code'
-import { createSelfctl, RUN_DESCRIPTION, STATUS_DESCRIPTION } from './core'
+import { allowedNow, createSelfctl, parseUnsafe, runDescription, STATUS_DESCRIPTION } from './core'
 import type { Config, Ports } from './core'
 
 const RUN = 'mcp__selfctl__run' as const
@@ -21,6 +21,7 @@ const cfg: Config = {
   retryMs: 500,
   noCompactFile: '',
   logDir: '',
+  allowUnsafe: [],
 }
 const ctl = createSelfctl(cfg)
 
@@ -64,6 +65,7 @@ async function resolveEnv($: Engine): Promise<void> {
     const home = (await $.env.get('HOME')) ?? ''
     const logDir = await $.env.get('SELFCTL_LOG_DIR')
     const lanes = await $.env.get('SELFCTL_NOCOMPACT_FILE')
+    cfg.allowUnsafe = parseUnsafe(await $.env.get('SELFCTL_ALLOW_UNSAFE'))
     cfg.viaCommandRun = (await $.env.get('SELFCTL_COMPACT_VIA')) === 'command'
     cfg.logDir = logDir || `${home}/corpus/isaac-workspace-corpus/var/lib/selfctl`
     cfg.noCompactFile = lanes || `${home}/corpus/isaac-workspace-corpus/etc/no-compact-lanes.txt`
@@ -92,13 +94,13 @@ export const register: Register = (on, options) => {
     await resolveEnv($)
     await $.tool.register({
       name: 'run',
-      description: RUN_DESCRIPTION,
+      description: runDescription(allowedNow(cfg)),
       inputSchema: {
         type: 'object',
         additionalProperties: false,
         required: ['command'],
         properties: {
-          command: { type: 'string', description: 'compact | clear | effort | model | autocompact | recap | context | fast | rename' },
+          command: { type: 'string', description: allowedNow(cfg).join(' | ') },
           args: { type: 'string', description: 'What you would type after the command name.' },
           then: { type: 'string', description: 'Plain-text prompt submitted as your next prompt after the command has run (not starting with "/").' },
           override: { type: 'boolean', description: 'Skip the 90-minute compaction wait: for the task-end rule (+75k growth) or when the person asked. Never lifts the 15-minute floor or the cap.' },

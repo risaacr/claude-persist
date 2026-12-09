@@ -2,7 +2,7 @@
 
 A Claude Code mod (a plugin with a TypeScript hooks module; Claude Code 2.1.287 or later, built and measured on 2.1.340).
 It registers two tools the model sees as `mcp__selfctl__run` and `mcp__selfctl__status`. The model asks for `/compact keep: ...`,
-`/clear`, `/effort`, `/model` or one of five other safe built-ins; the mod checks the request, queues it, and runs it
+`/clear`, `/autocompact`, `/recap`, `/context` or `/rename` (the default allowlist; `/effort`, `/model` and `/fast` exist behind an opt-in, below); the mod checks the request, queues it, and runs it
 when the turn ends, then writes what actually happened (tokens before and after, model, new session id, the text or the
 error) to the store and a per-session log. It replaces the `self-compact` script's habit of `tmux send-keys`-ing `/compact` into the pane.
 
@@ -22,7 +22,7 @@ mcp__selfctl__status {}
 
 | field | meaning |
 |---|---|
-| `command` | `compact`, `clear`, `effort`, `model`, `autocompact`, `recap`, `context`, `fast`, `rename` (slash and capitals tolerated). Anything else is refused; `login logout rewind resume exit` are refused by name. |
+| `command` | by default `compact`, `clear`, `autocompact`, `recap`, `context`, `rename` (slash and capitals tolerated). `effort`, `model` and `fast` are refused unless an operator opted in (below). Anything else is refused; `login logout rewind resume exit` are refused by name. |
 | `args` | what you would type after the name. `compact`: what the summary must keep. The other commands take a short value (letters, digits `. _ : [ ] -` and space, 100 characters); `clear` takes none; `rename` takes a name. |
 | `then` | optional plain text submitted as your next prompt after the command ran (as the user, so you keep working). It cannot start with `/` (`$.prompt.submit` refuses that). Without it the session waits for a new prompt. |
 | `override` | skips only the 90-minute compaction wait (see below). |
@@ -49,7 +49,8 @@ What happens, in order:
 
 | check | rule | tested by |
 |---|---|---|
-| allowlist | the nine commands only, and each must also be in the live `$.command.list()` (an unreadable list refuses) | `allowlist`, `live command list` tests |
+| allowlist | the six default commands only, and each must also be in the live `$.command.list()` (an unreadable list refuses) | `allowlist`, `live command list` tests |
+| opt-in only: `effort`, `model`, `fast` | refused by default, with the reason and the opt-in name. `effort` and `model` are SAVED by Claude Code as the machine default for every future session (measured, fact 6), `model` also blocks on a dialog (fact 7), `fast` spends metered credits (Isaac bans offering it). `SELFCTL_ALLOW_UNSAFE=effort,model` in the Claude process environment enables exactly the names it lists; other names in it are dropped; nothing sets it by default | `default: effort, model and fast are refused`, `opt-in enables only the commands it names`, `SELFCTL_ALLOW_UNSAFE parsing` tests |
 | sub-agents | refused: only the main agent runs commands on the session | `a sub-agent cannot queue` |
 | rate limit | at most 5 requests per 60 s per session, refused and malformed ones counting too | `rate limit` tests |
 | no-compact lanes | the lane (tmux session name of the pane) or the session id listed in `etc/no-compact-lanes.txt` (read at every call; `#` comments; one name per line): `compact` AND `clear` refused. A missing file means no restriction; an unreadable one refuses | `no-compact lane` tests |
@@ -59,7 +60,7 @@ What happens, in order:
 | queue | at most 3 queued commands, one compact | `bounded` test |
 
 Options (`userConfig`): `maxCompactions` 3, `compactIntervalMinutes` 90, `compactFloorMinutes` 15, `burstLimit` 5, `burstWindowSeconds` 60.
-Environment (read once; for tests): `SELFCTL_LOG_DIR`, `SELFCTL_NOCOMPACT_FILE`, `SELFCTL_LANE`, `SELFCTL_COMPACT_VIA=command`
+Environment (read once): `SELFCTL_ALLOW_UNSAFE` (opt-in list above; nothing sets it), and for tests `SELFCTL_LOG_DIR`, `SELFCTL_NOCOMPACT_FILE`, `SELFCTL_LANE`, `SELFCTL_COMPACT_VIA=command`
 (compact through `/compact` instead of `$.session.compact`, to measure that path).
 
 ## Measured facts (2026-12-09, Claude Code 2.1.340, interactive claude in a scratch tmux pane, `--plugin-dir`, haiku/sonnet, cwd under /tmp)
@@ -67,7 +68,7 @@ Environment (read once; for tests): `SELFCTL_LOG_DIR`, `SELFCTL_NOCOMPACT_FILE`,
 These answer OPEN GAP 1 and OPEN GAP 4 of the research note. Quote them with the date; the build moves.
 
 1. **`$.command.list()` interactively returns 151 commands on this machine** (built-ins plus user skills and plugin commands), and it INCLUDES
-   `login`, `logout`, `rewind`, `resume`, `exit`, `config`, `plugin`, `mcp`, `hooks`, `permissions`, `restart`, `rate-limit-options` and the nine we allow.
+   `login`, `logout`, `rewind`, `resume`, `exit`, `config`, `plugin`, `mcp`, `hooks`, `permissions`, `restart`, `rate-limit-options` and the commands we allow.
    Headless it returned 57 without those (research note, 2.1.325). So interactively the live list is not a safety boundary; the allowlist is.
 2. **The tool works in the TUI**: the model sees `mcp__selfctl__run` at once (not deferred), calls it, the call returns the queued text, the turn ends, and the
    command runs. The lane name resolves from `$TMUX_PANE` (`tmux display -p -t $TMUX_PANE '#S'`).
@@ -107,8 +108,8 @@ mcp__selfctl__run { command: "compact",
 and for the task-end rule past +75k add `override: true` (it skips the 90-minute wait; the 15-minute floor and the cap of 3 still hold). The lane says one line
 ("Compacting now, resuming from the handoff") and ends its turn; it starts no other tool call. After the turn ends the compaction runs, the `then` text arrives as the next
 prompt, and `mcp__selfctl__status` (or the last row of `var/lib/selfctl/<session>.jsonl`) shows `confirmed: true` with `tokensBefore` and `tokensAfter`. A refusal comes back as an error:
-a no-compact lane (`chat`, `conversation`) stops there and does not retry; a too-soon refusal says when to try again. `/clear` and `/model` are not part of the compaction procedure
-(Isaac 2026-11-16: compact, never clear; never clear unprompted): call `clear` only when Isaac asked, and `model` only when a person is at the pane.
+a no-compact lane (`chat`, `conversation`) stops there and does not retry; a too-soon refusal says when to try again. `/clear` is not part of the compaction procedure
+(Isaac 2026-11-16: compact, never clear; never clear unprompted): call `clear` only when Isaac asked. `effort`, `model` and `fast` are not available to a lane.
 `self-compact` stays as the fallback for a pane without the mod (it types the command) and for `--restart`/`--fresh` (process restarts, which this mod cannot do).
 
 ## Install
@@ -138,9 +139,9 @@ A running lane does NOT get the mod until its Claude process restarts (`lane-res
 ```bash
 cd ~/projects/claude-persist/plugins/selfctl
 claude plugin validate .          # manifest + what the module calls
-claude plugin test .              # 34 handler tests on stubbed ports (in-memory store, files, clock)
+claude plugin test .              # 39 handler tests on stubbed ports (in-memory store, files, clock)
 PATH=$HOME/.local/share/typecheck-hook/node_modules/.bin:$PATH tsc -p . --noEmit   # needs .claude-plugin/types/, which the engine lays when it loads the mod
-python3 tests/fault_inject.py --claude "$(command -v claude)"   # 25 mutants; each removes one safety check and must turn the suite red
+python3 tests/fault_inject.py --claude "$(command -v claude)"   # 32 mutants; each removes one safety check and must turn the suite red
 ```
 
 The tests call no real tool and touch no real file: every port (`$.store`, `$.fs`, `$.command`, `$.session`, `$.prompt`, `$.clock`) is a stub.
@@ -151,5 +152,5 @@ its logs were `/tmp/selfctl-scratch/log*`.
 
 Peer control (an HMAC envelope over cross-session messaging that makes another lane's mod run a command, with `session.receive` returning `{consumed}` and an acked nonce) was skipped:
 the first phase surfaced three findings that change the design first (items 4, 6, 7 above). No `agent-tmux cmd` subcommand, as instructed.
-A better `effort`/`model` than `/effort`/`/model` is probably a `turn.step` override (`next({...e, model})`, `next({...e, effort})`): session-scoped, no settings write, no dialog.
+`effort`/`model`/`fast` are implemented and tested but gated off (2026-12-09 coordinator ruling). A better `effort`/`model` than `/effort`/`/model` is probably a `turn.step` override (`next({...e, model})`, `next({...e, effort})`): session-scoped, no settings write, no dialog.
 It was not built or measured.
