@@ -71,13 +71,14 @@ These answer OPEN GAP 1 and OPEN GAP 4 of the research note. Quote them with the
    Headless it returned 57 without those (research note, 2.1.325). So interactively the live list is not a safety boundary; the allowlist is.
 2. **The tool works in the TUI**: the model sees `mcp__selfctl__run` at once (not deferred), calls it, the call returns the queued text, the turn ends, and the
    command runs. The lane name resolves from `$TMUX_PANE` (`tmux display -p -t $TMUX_PANE '#S'`).
-3. **`/compact` with instructions, through `$.session.compact({instructions})`: works.** 51,994 tokens before, 7,360 after (the API's own count);
-   `compact_boundary` in the transcript (`trigger: manual`); with `keep_only_the_word_BANANA` the summary was `BANANA`, and the `then` prompt ("reply with the one word you were told to keep")
-   was answered `BANANA`. It took 0.8 s.
-4. **`/compact` through `$.command.run('compact', args)` in the TUI: runs, but the instructions were NOT honoured.** 48,386 before, 8,040 after (`compact_boundary` `postTokens`), 8.8 s;
-   the transcript shows `/compact keep_only_the_word_BANANA` as typed, yet the summary is the standard detailed summary ("1. Primary Request and Intent ...") that
-   merely quotes the instruction. (The research note measured instructions obeyed headless; this matches the open bug report #105472 for the interactive path.)
-   Consequence: interactive compaction must use `$.session.compact`; the `command.run` path is the headless host's and the fallback, and its `via` is logged.
+3. **`/compact` with instructions, through `$.session.compact({instructions})`: works.** Three runs with `keep_only_the_word_BANANA`:
+   on Sonnet 5.5 (session a) 51,994 tokens before, 7,360 after (the API's own count), `compact_boundary` `trigger: manual`, the summary was exactly `BANANA`, and the `then` prompt
+   ("reply with the one word you were told to keep") was answered `BANANA`, in 0.8 s. On Haiku 5.5 (session c, final code) 48,545 before, 7,436 after, 8.7 s, and the model answered `BANANA`, but the summary was the standard
+   structured one, quoting the instruction under "All user messages" rather than obeying it.
+4. **`/compact` through `$.command.run('compact', args)` in the TUI: runs, and the instruction reaches the summarizer the same way.** (`SELFCTL_COMPACT_VIA=command`, Haiku, session b): 48,386 before, 8,040 after (`compact_boundary` `postTokens`), 8.8 s; the transcript shows
+   `/compact keep_only_the_word_BANANA` as typed and the summary lists the instruction among the user's messages, exactly as in the Haiku `session.compact` run. So the two paths behaved alike (I first read this as command.run ignoring
+   instructions; that was wrong, the difference between runs was the summarizer model). How strongly a summary obeys an instruction depends on the model; a "keep: open asks, lane state" request is advice, not a filter.
+   Not measured: `command.run('compact')` on Sonnet or Opus. `session.compact` is still preferred because it returns `tokensBefore`/`tokensAfter` itself (`command.run` leaves the size unreported for a moment).
 5. **`/clear` works**: new session id (`sessionAfter`), the mod's hooks survived (the queue and the `then` ran in the new session), and the `then` prompt was answered. `$.session.usage()` reports no
    context size for a moment afterwards, so the mod asks again for up to 3 seconds.
 6. **`/effort low` works and is SAVED**: the transcript says "Set effort level to low (saved as your default for new sessions)", the status line changed, and Claude Code wrote
