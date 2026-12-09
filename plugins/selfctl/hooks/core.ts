@@ -224,7 +224,7 @@ export function createSelfctl(cfg: Config) {
         return refused(`a compaction ran ${sinceMin} minutes ago; none within ${cfg.compactFloorMin} minutes of the last, override or not (try again in ${cfg.compactFloorMin - sinceMin})`)
       }
       if (!override && counted.length > 0 && waitMin > 0) {
-        return refused(`one compaction per ${cfg.compactIntervalMin} minutes: the last was ${Math.floor((now - last) / 60_000)} minutes ago, try again in ${waitMin} (override: true only when the person asked)`)
+        return refused(`one compaction per ${cfg.compactIntervalMin} minutes: the last was ${Math.floor((now - last) / 60_000)} minutes ago, try again in ${waitMin} (override: true skips this wait: for the +75k task-end rule, or when the person asked)`)
       }
       await saveHistory(keyOf(sid), [...hist, { t: now, sid, status: 'queued' }])
     }
@@ -310,6 +310,17 @@ export function createSelfctl(cfg: Config) {
     }
   }
 
+  // Right after /clear or /compact through command.run the context size is not reported for a moment (measured:
+  // null at once); ask again for up to ~3 seconds before recording it as unknown.
+  async function readUsageSettled(): Promise<number | undefined> {
+    for (let i = 0; i < 6; i++) {
+      const t = await readUsage()
+      if (t !== undefined) return t
+      await ports.clock.sleep(500)
+    }
+    return undefined
+  }
+
   async function runWithRetry<T>(fn: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
     let last = ''
     for (let i = 0; i <= cfg.retries; i++) {
@@ -370,7 +381,7 @@ export function createSelfctl(cfg: Config) {
     }
 
     const sidAfter = await sidOf()
-    const tokensAfter = apiTokensAfter ?? (await readUsage())
+    const tokensAfter = apiTokensAfter ?? (await readUsageSettled())
     const modelAfter = await ports.session.model().catch(() => undefined)
     const t1 = await ports.clock.now()
     const draftAfter = await ports.prompt.read?.().catch(() => undefined)
@@ -459,7 +470,7 @@ export const RUN_DESCRIPTION =
   'as the last action of the turn and then end the turn with one short line. then: optional plain-text prompt (not starting with "/") that is ' +
   'submitted as your next prompt after the command has run, e.g. after compact or clear so you keep working; without it you wait for a new prompt. ' +
   'Limits: compact at most once per 90 minutes (never within 15) and 3 per session, never on a lane listed in no-compact-lanes (clear too), a few requests per minute; ' +
-  'override: true skips only the 90-minute wait and only when the person asked for the compaction; never inside 15 minutes of the last compaction. ' +
+  'override: true skips only the 90-minute wait, for the task-end rule (self-compact --taskend: +75k of growth) or when the person asked; never inside 15 minutes of the last compaction. ' +
   'effort and model are saved as the machine default for new sessions (Claude Code does that), and model opens a confirmation dialog in a terminal session that a person must answer: use them rarely and put the old value back. ' +
   'login, rewind, resume, exit and anything not listed are refused.'
 

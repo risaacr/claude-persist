@@ -28,6 +28,7 @@ MUTANTS = [
     ("floor-lifted-by-override", "hooks/core.ts", "if (counted.length > 0 && sinceMin < cfg.compactFloorMin)", "if (!override && counted.length > 0 && sinceMin < cfg.compactFloorMin)"),
     ("floor-off", "hooks/core.ts", "if (counted.length > 0 && sinceMin < cfg.compactFloorMin)", "if (false)"),
     ("unconfirmed-reported-ok", "hooks/core.ts", "if (status === 'ok' && rec.confirmed === false) rec.status = 'unconfirmed'", ""),
+    ("usage-not-settled", "hooks/core.ts", "apiTokensAfter ?? (await readUsageSettled())", "apiTokensAfter ?? (await readUsage())"),
     ("cap-off", "hooks/core.ts", "if (mine >= cfg.maxCompactions)", "if (false)"),
     ("subagent-allowed", "hooks/core.ts", "if (typeof e.agentId === 'string') return refused('only the main agent can run commands", "if (false) return refused('only the main agent can run commands"),
     ("then-slash-allowed", "hooks/core.ts", "if (then && (then.startsWith('/') || then.length > MAX_TEXT))", "if (false)"),
@@ -35,7 +36,7 @@ MUTANTS = [
     ("runs-inside-turn-complete", "hooks/core.ts", "ports.clock.after(0, () => drain())", "await drain()"),
     ("always-confirmed", "hooks/core.ts", "if (status !== 'ok') return false", "return true"),
     ("failure-recorded-as-ok", "hooks/core.ts", "status = 'error'\n          error = r.error\n        }\n      }\n    } else {", "status = 'ok'\n          error = r.error\n        }\n      }\n    } else {"),
-    ("compact-never-uses-session-compact", "hooks/core.ts", "const interactive = (await ports.session.surfaces().catch(() => [] as readonly string[])).length > 0", "const interactive = false"),
+    ("compact-never-uses-session-compact", "hooks/core.ts", "const interactive = !cfg.viaCommandRun && (await ports.session.surfaces().catch(() => [] as readonly string[])).length > 0", "const interactive = false"),
     ("then-never-submitted", "hooks/core.ts", "if (thenText) {", "if (false && thenText) {"),
     ("args-unchecked", "hooks/core.ts", "if (bad) return refused(bad)", ""),
 ]

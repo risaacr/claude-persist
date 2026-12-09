@@ -18,7 +18,8 @@ function fake(over: { cfg?: Partial<Config>; files?: Record<string, string>; sur
     now: T0,
     sid: 'sess-1',
     model: 'claude-haiku-5-5',
-    tokens: 150_000,
+    tokens: 150_000 as number | undefined,
+    unreportedReads: 0, // usage() reports no size for this many reads (as right after /clear)
     surfaces: over.surfaces ?? ['terminal'],
     list: [...ALLOWED, 'login', 'rewind', 'resume', 'exit', 'config', 'help'],
     listThrows: false,
@@ -65,7 +66,7 @@ function fake(over: { cfg?: Partial<Config>; files?: Record<string, string>; sur
     session: {
       id: async () => st.sid,
       model: async () => st.model,
-      usage: async () => ({ context: { tokens: st.tokens } }) as Usage,
+      usage: async () => ({ context: { tokens: st.unreportedReads-- > 0 ? undefined : st.tokens } }) as Usage,
       surfaces: async () => st.surfaces,
       compact: async a => {
         log.push(`session.compact ${a?.instructions ?? ''}`)
@@ -451,6 +452,20 @@ test('a command that errors is recorded as an error with the message, never as s
   expect(rec.status).toBe('error')
   expect(String(rec.error)).toContain('no command named')
   expect(rec.confirmed).toBe(false)
+})
+
+test('the size after a command.run compaction is asked for again until the engine reports it', async () => {
+  const f = fake({ surfaces: [] })
+  await f.call({ command: 'compact', args: 'k' })
+  f.st.run = async () => {
+    f.st.tokens = 9_000
+    f.st.unreportedReads = 3 // the first reads after the command say nothing
+    return { text: '' }
+  }
+  await f.complete()
+  const rec = f.audit().at(-1) as Record<string, unknown>
+  expect(rec.tokensAfter).toBe(9_000)
+  expect(rec.confirmed).toBe(true)
 })
 
 test('a compact that did not shrink the context is not confirmed', async () => {
