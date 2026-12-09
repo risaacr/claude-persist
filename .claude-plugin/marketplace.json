@@ -10,13 +10,23 @@
   "plugins": [
     {
       "name": "claude-persist",
-      "description": "Iterative self-referential loops — Claude works on a task repeatedly until completion. Session-isolated, crash-proof.",
+      "description": "Iterative self-referential loops \u2014 Claude works on a task repeatedly until completion. Session-isolated, crash-proof.",
       "version": "2.0.1",
       "author": {
         "name": "Isaac Robinson",
         "email": "isaac@versedhand.com"
       },
       "source": "./plugins/claude-persist",
+      "category": "development"
+    },
+    {
+      "name": "selfctl",
+      "description": "Mod: lets an agent run a safe slash command (compact, clear, effort, model, ...) on its own session through the mcp__selfctl__run tool, with rate limit, compaction cap, no-compact lanes and a confirmation log. Needs Claude Code 2.1.287 or later.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Isaac Robinson"
+      },
+      "source": "./plugins/selfctl",
       "category": "development"
     }
   ]
