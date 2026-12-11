@@ -32,6 +32,8 @@ export type Config = {
   maxCompactions: number // per session id
   compactIntervalMin: number // per lane (or session id with no lane); override bypasses it
   compactFloorMin: number // never lifted, not even by override: no compaction this soon after the last
+  compactGrowthK: number // a compact needs this many k of growth since the session started or last compacted (self-compact's +150k rule); override skips it. 0 = off
+  ctxBaseDir: string // where the prompt hook keeps /tmp/ctx-base-<session> (the growth base self-compact also reads)
   burstLimit: number // requests per window, per session
   burstWindowSec: number
   retries: number // execution retries while the session is not idle yet
@@ -160,6 +162,21 @@ export function createSelfctl(cfg: Config) {
     await ports.store.set(`selfctl.hist.${safeKey(key)}`, h.slice(-20) as never)
   }
 
+  // Growth in k since the session started or last compacted: usage now minus the base the UserPromptSubmit hook writes
+  // (/tmp/ctx-base-<sid>, the same file self-compact --taskend reads). undefined = cannot measure (no base file, no reading).
+  async function growthK(sid: string): Promise<number | undefined> {
+    try {
+      const file = `${cfg.ctxBaseDir}/ctx-base-${safeKey(sid)}`
+      if (!(await ports.fs.exists(file))) return undefined
+      const base = Number((await ports.fs.read(file)).trim())
+      const now = await readUsage()
+      if (!Number.isFinite(base) || base <= 0 || now === undefined) return undefined
+      return Math.floor((now - base) / 1000)
+    } catch {
+      return undefined
+    }
+  }
+
   async function onToolCall(p: Ports, e: ToolIn): Promise<ToolOut> {
     ports = p
     const sid = await sidOf()
@@ -231,7 +248,13 @@ export function createSelfctl(cfg: Config) {
         return refused(`a compaction ran ${sinceMin} minutes ago; none within ${cfg.compactFloorMin} minutes of the last, override or not (try again in ${cfg.compactFloorMin - sinceMin})`)
       }
       if (!override && counted.length > 0 && waitMin > 0) {
-        return refused(`one compaction per ${cfg.compactIntervalMin} minutes: the last was ${Math.floor((now - last) / 60_000)} minutes ago, try again in ${waitMin} (override: true skips this wait: for the +75k task-end rule, or when the person asked)`)
+        return refused(`one compaction per ${cfg.compactIntervalMin} minutes: the last was ${Math.floor((now - last) / 60_000)} minutes ago, try again in ${waitMin} (override: true only when the person asked you to compact now; a task end does not lift it, since 2026-12-11)`)
+      }
+      if (!override && cfg.compactGrowthK > 0) {
+        const g = await growthK(sid)
+        if (g !== undefined && g < cfg.compactGrowthK) {
+          return refused(`a compaction needs +${cfg.compactGrowthK}k of growth since this session started or last compacted (now +${g}k). Keep working; at a true topic switch write the handoff and use \`self-compact --handoff <file>\` (a clear) instead. override: true only when the person asked you to compact now`)
+        }
       }
       await saveHistory(keyOf(sid), [...hist, { t: now, sid, status: 'queued' }])
     }
@@ -478,8 +501,9 @@ export function runDescription(allowed: readonly string[]): string {
     'for rename: the new name). The command is queued and runs when THIS turn ends, so call it ' +
     'as the last action of the turn and then end the turn with one short line. then: optional plain-text prompt (not starting with "/") that is ' +
     'submitted as your next prompt after the command has run, e.g. after compact or clear so you keep working; without it you wait for a new prompt. ' +
-    'Limits: compact at most once per 90 minutes (never within 15) and 3 per session, never on a lane listed in no-compact-lanes (clear too), a few requests per minute; ' +
-    'override: true skips only the 90-minute wait, for the task-end rule (self-compact --taskend: +75k of growth) or when the person asked; never inside 15 minutes of the last compaction. ' +
+    'Limits: compact needs +150k of growth since the session started or last compacted (the same rule as self-compact --taskend), at most once per 90 minutes (never within 15) and 3 per session, never on a lane listed in no-compact-lanes (clear too), a few requests per minute; ' +
+    'override: true skips the growth floor and the 90-minute wait and is for when the person asked you to compact now, never for a task end; never inside 15 minutes of the last compaction. ' +
+    'At a true topic switch do not compact: write the handoff and use `self-compact --handoff <file>`. Ask for a summary under 4k tokens that points at files. ' +
     (unsafe.length
       ? `${unsafe.join(', ')} ${unsafe.length > 1 ? 'are' : 'is'} enabled on this machine by an operator opt-in: effort and model are saved as the machine default for new sessions, model opens a confirmation dialog a person must answer, fast spends metered credits. Use them only when asked. `
       : 'effort, model and fast are not available here (they change shared defaults or spend credits). ') +

@@ -15,6 +15,8 @@ const cfg: Config = {
   maxCompactions: 3,
   compactIntervalMin: 90,
   compactFloorMin: 15,
+  compactGrowthK: 150,
+  ctxBaseDir: '/tmp',
   burstLimit: 5,
   burstWindowSec: 60,
   retries: 20,
@@ -86,6 +88,7 @@ export const register: Register = (on, options) => {
   cfg.maxCompactions = num(options.maxCompactions, 3)
   cfg.compactIntervalMin = num(options.compactIntervalMinutes, 90)
   cfg.compactFloorMin = num(options.compactFloorMinutes, 15)
+  cfg.compactGrowthK = num(options.compactGrowthK, 150)
   cfg.burstLimit = num(options.burstLimit, 5)
   cfg.burstWindowSec = num(options.burstWindowSeconds, 60)
 
@@ -103,7 +106,7 @@ export const register: Register = (on, options) => {
           command: { type: 'string', description: allowedNow(cfg).join(' | ') },
           args: { type: 'string', description: 'What you would type after the command name.' },
           then: { type: 'string', description: 'Plain-text prompt submitted as your next prompt after the command has run (not starting with "/").' },
-          override: { type: 'boolean', description: 'Skip the 90-minute compaction wait: for the task-end rule (+75k growth) or when the person asked. Never lifts the 15-minute floor or the cap.' },
+          override: { type: 'boolean', description: 'Skip the +150k growth floor and the 90-minute compaction wait: only when the person asked you to compact now, never for a task end. Never lifts the 15-minute floor or the cap.' },
         },
       },
       isDeferred: false,

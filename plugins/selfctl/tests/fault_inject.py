@@ -27,6 +27,8 @@ MUTANTS = [
     ("live-list-error-fails-open", "hooks/core.ts", "return refused(`could not read this session's command list", "live = [{ name: command }]; if (false) return refused(`could not read this session's command list"),
     ("rate-limit-off", "hooks/core.ts", "recent.length >= cfg.burstLimit", "recent.length > 100000"),
     ("rate-limit-ignores-refused", "hooks/core.ts", "await ports.store.set(callsKey, [...recent, now] as never)", "if (false) await ports.store.set(callsKey, [...recent, now] as never)"),
+    ("growth-floor-off", "hooks/core.ts", "if (g !== undefined && g < cfg.compactGrowthK) {", "if (false) {"),
+    ("growth-floor-ignores-override", "hooks/core.ts", "if (!override && cfg.compactGrowthK > 0) {", "if (cfg.compactGrowthK > 0) {"),
     ("no-compact-lane-off", "hooks/core.ts", "if (hit !== undefined) return refused(", "if (false) return refused("),
     ("no-compact-lane-cached", "hooks/core.ts", "if (!(await ports.fs.exists(cfg.noCompactFile))) return { names: [] }", "if (!(await ports.fs.exists(cfg.noCompactFile))) return { names: [] }; if (cache) return cache; cache = { names: parseLaneFile(await ports.fs.read(cfg.noCompactFile)) }; return cache"),
     ("no-compact-unreadable-fails-open", "hooks/core.ts", "return { error: `could not read", "return { names: [] }; // `could not read"),
