@@ -1,6 +1,6 @@
 {
   "name": "selfctl",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Lets an agent run a safe slash command (compact, clear, effort, model, ...) on its own session through a tool, with limits and a confirmation log",
   "author": { "name": "Isaac Robinson" },
   "keywords": ["mod", "compact", "slash-command", "self-control"],
@@ -9,19 +9,19 @@
       "type": "number",
       "title": "Most compactions per session",
       "description": "mcp__selfctl__run refuses a compact once this many ran in the session (override does not lift it).",
-      "default": 3
+      "default": 50
     },
     "compactIntervalMinutes": {
       "type": "number",
       "title": "Minutes between compactions",
       "description": "At most one compact per this many minutes per lane (or per session where there is no tmux lane). args override:true (only when the person asked) skips it.",
-      "default": 90
+      "default": 5
     },
     "compactFloorMinutes": {
       "type": "number",
       "title": "Minutes after a compaction when none is allowed",
       "description": "No compaction within this many minutes of the last one in the lane, override or not (the self-compact --taskend rule).",
-      "default": 15
+      "default": 5
     },
     "compactGrowthK": {
       "type": "number",

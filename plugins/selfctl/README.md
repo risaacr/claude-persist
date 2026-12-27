@@ -25,7 +25,7 @@ mcp__selfctl__status {}
 | `command` | by default `compact`, `clear`, `autocompact`, `recap`, `context`, `rename` (slash and capitals tolerated). `effort`, `model` and `fast` are refused unless an operator opted in (below). Anything else is refused; `login logout rewind resume exit` are refused by name. |
 | `args` | what you would type after the name. `compact`: what the summary must keep. The other commands take a short value (letters, digits `. _ : [ ] -` and space, 100 characters); `clear` takes none; `rename` takes a name. |
 | `then` | optional plain text submitted as your next prompt after the command ran (as the user, so you keep working). It cannot start with `/` (`$.prompt.submit` refuses that). Without it the session waits for a new prompt. |
-| `override` | skips only the 90-minute compaction wait (see below). |
+| `override` | skips only the 5-minute compaction wait (see below). |
 
 `status` returns the queue, compactions used and minutes since the last, the last result, the log path and the session's live
 command list.
@@ -54,13 +54,13 @@ What happens, in order:
 | sub-agents | refused: only the main agent runs commands on the session | `a sub-agent cannot queue` |
 | rate limit | at most 5 requests per 60 s per session, refused and malformed ones counting too | `rate limit` tests |
 | no-compact lanes | the lane (tmux session name of the pane) or the session id listed in `etc/no-compact-lanes.txt` (read at every call; `#` comments; one name per line): `compact` AND `clear` refused. A missing file means no restriction; an unreadable one refuses | `no-compact lane` tests |
-| one compaction per 90 minutes | per lane (per session id when there is no tmux lane). `override: true` skips it, only when the person asked you to compact now (since 2026-12-11 a task end does NOT lift it: `self-compact --taskend` keeps the cooldown too) | `90 minutes` test |
+| one compaction per 5 minutes | per lane (per session id when there is no tmux lane). `override: true` skips it, only when the person asked you to compact now (since 2026-12-11 a task end does NOT lift it: `self-compact --taskend` keeps the cooldown too) | `90 minutes` test |
 | growth floor | a compact needs +150k since the session started or last compacted (`plugin.json` `compactGrowthK`; base = `/tmp/ctx-base-<session>`, the file the prompt hook keeps and `self-compact --taskend` reads; no base or no reading = cannot measure, not refused). `override: true` skips it. Added 2026-12-11: selfctl had 30 compact calls in 2 days, 14 with override, with no growth check and a task-end text that said +75k | `growth floor` tests |
-| 15-minute floor | no compaction within 15 minutes of the last, override or not (the `--taskend` rule) | `15-minute floor` test |
-| cap | 3 compactions per session id; `override` does not lift it. A compaction that failed or was dropped does not count | `90 minutes` and `failed` tests |
+| 5-minute floor | no compaction within 5 minutes of the last, override or not (the `--taskend` rule) | `15-minute floor` test |
+| cap | 50 compactions per session id; `override` does not lift it. A compaction that failed or was dropped does not count | `90 minutes` and `failed` tests |
 | queue | at most 3 queued commands, one compact | `bounded` test |
 
-Options (`userConfig`): `maxCompactions` 3, `compactIntervalMinutes` 90, `compactFloorMinutes` 15, `burstLimit` 5, `burstWindowSeconds` 60.
+Options (`userConfig`): `maxCompactions` 50, `compactIntervalMinutes` 5, `compactFloorMinutes` 5, `burstLimit` 5, `burstWindowSeconds` 60.
 Environment (read once): `SELFCTL_ALLOW_UNSAFE` (opt-in list above; nothing sets it), and for tests `SELFCTL_LOG_DIR`, `SELFCTL_NOCOMPACT_FILE`, `SELFCTL_LANE`, `SELFCTL_COMPACT_VIA=command`
 (compact through `/compact` instead of `$.session.compact`, to measure that path).
 
@@ -106,7 +106,7 @@ mcp__selfctl__run { command: "compact",
                     then: "Compaction done. Re-read your handoff file and continue with the next task." }
 ```
 
-and add `override: true` only when Isaac asked you to compact now (it skips the +150k floor and the 90-minute wait; the 15-minute floor and the cap of 3 still hold); a task end past +150k needs no override. At a true topic switch do not compact: write the handoff and run `self-compact --handoff <file>`. The lane says one line
+and add `override: true` only when Isaac asked you to compact now (it skips the +150k floor and the 5-minute wait; the 5-minute floor still holds); a task end past +150k needs no override. At a true topic switch do not compact: write the handoff and run `self-compact --handoff <file>`. The lane says one line
 ("Compacting now, resuming from the handoff") and ends its turn; it starts no other tool call. After the turn ends the compaction runs, the `then` text arrives as the next
 prompt, and `mcp__selfctl__status` (or the last row of `var/lib/selfctl/<session>.jsonl`) shows `confirmed: true` with `tokensBefore` and `tokensAfter`. A refusal comes back as an error:
 a no-compact lane (`chat`, `conversation`) stops there and does not retry; a too-soon refusal says when to try again. `/clear` is for a TRUE topic switch (Isaac voice 2026-12-11 05:27: clear at true topic switches; before that: compact, never clear, 2026-11-16): write the handoff and

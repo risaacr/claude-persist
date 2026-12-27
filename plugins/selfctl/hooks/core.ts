@@ -501,8 +501,8 @@ export function runDescription(allowed: readonly string[]): string {
     'for rename: the new name). The command is queued and runs when THIS turn ends, so call it ' +
     'as the last action of the turn and then end the turn with one short line. then: optional plain-text prompt (not starting with "/") that is ' +
     'submitted as your next prompt after the command has run, e.g. after compact or clear so you keep working; without it you wait for a new prompt. ' +
-    'Limits: compact needs +150k of growth since the session started or last compacted (the same rule as self-compact --taskend), at most once per 90 minutes (never within 15) and 3 per session, never on a lane listed in no-compact-lanes (clear too), a few requests per minute; ' +
-    'override: true skips the growth floor and the 90-minute wait and is for when the person asked you to compact now, never for a task end; never inside 15 minutes of the last compaction. ' +
+    'Limits: compact needs +150k of growth since the session started or last compacted (the same rule as self-compact --taskend), no hourly limit (none within 5 minutes of the last), never on a lane listed in no-compact-lanes (clear too), a few requests per minute; ' +
+    'override: true skips the growth floor and the 5-minute wait and is for when the person asked you to compact now, never for a task end; never inside 5 minutes of the last compaction. ' +
     'At a true topic switch do not compact: write the handoff and use `self-compact --handoff <file>`. Ask for a summary under 4k tokens that points at files. ' +
     (unsafe.length
       ? `${unsafe.join(', ')} ${unsafe.length > 1 ? 'are' : 'is'} enabled on this machine by an operator opt-in: effort and model are saved as the machine default for new sessions, model opens a confirmation dialog a person must answer, fast spends metered credits. Use them only when asked. `
