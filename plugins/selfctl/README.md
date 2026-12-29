@@ -55,7 +55,7 @@ What happens, in order:
 | rate limit | at most 5 requests per 60 s per session, refused and malformed ones counting too | `rate limit` tests |
 | no-compact lanes | the lane (tmux session name of the pane) or the session id listed in `etc/no-compact-lanes.txt` (read at every call; `#` comments; one name per line): `compact` AND `clear` refused. A missing file means no restriction; an unreadable one refuses | `no-compact lane` tests |
 | one compaction per 5 minutes | per lane (per session id when there is no tmux lane). `override: true` skips it, only when the person asked you to compact now (since 2026-12-11 a task end does NOT lift it: `self-compact --taskend` keeps the cooldown too) | `90 minutes` test |
-| growth floor | a compact needs +150k since the session started or last compacted (`plugin.json` `compactGrowthK`; base = `/tmp/ctx-base-<session>`, the file the prompt hook keeps and `self-compact --taskend` reads; no base or no reading = cannot measure, not refused). `override: true` skips it. Added 2026-12-11: selfctl had 30 compact calls in 2 days, 14 with override, with no growth check and a task-end text that said +75k | `growth floor` tests |
+| growth floor | a compact needs +100k since the session started or last compacted (`plugin.json` `compactGrowthK`; base = `/tmp/ctx-base-<session>`, the file the prompt hook keeps and `self-compact --taskend` reads; no base or no reading = cannot measure, not refused). `override: true` skips it. Added 2026-12-11: selfctl had 30 compact calls in 2 days, 14 with override, with no growth check and a task-end text that said +75k | `growth floor` tests |
 | 5-minute floor | no compaction within 5 minutes of the last, override or not (the `--taskend` rule) | `15-minute floor` test |
 | cap | 50 compactions per session id; `override` does not lift it. A compaction that failed or was dropped does not count | `90 minutes` and `failed` tests |
 | queue | at most 3 queued commands, one compact | `bounded` test |
@@ -98,7 +98,7 @@ These answer OPEN GAP 1 and OPEN GAP 4 of the research note. Quote them with the
 ## How a lane calls it
 
 Today the corpus rule says: at the end of the task, update the handoff and the daily log, then run `self-compact "keep: <open asks, lane state, live builders>"`
-(or `self-compact --taskend "keep: ..."` past +150k of growth) as the turn's last tool call, which types `/compact` into the pane. With selfctl loaded the same step is:
+(or `self-compact --taskend "keep: ..."` past +100k of growth) as the turn's last tool call, which types `/compact` into the pane. With selfctl loaded the same step is:
 
 ```
 mcp__selfctl__run { command: "compact",
@@ -106,7 +106,7 @@ mcp__selfctl__run { command: "compact",
                     then: "Compaction done. Re-read your handoff file and continue with the next task." }
 ```
 
-and add `override: true` only when Isaac asked you to compact now (it skips the +150k floor and the 5-minute wait; the 5-minute floor still holds); a task end past +150k needs no override. At a true topic switch do not compact: write the handoff and run `self-compact --handoff <file>`. The lane says one line
+and add `override: true` only when Isaac asked you to compact now (it skips the +100k floor and the 5-minute wait; the 5-minute floor still holds); a task end past +100k needs no override. At a true topic switch do not compact: write the handoff and run `self-compact --handoff <file>`. The lane says one line
 ("Compacting now, resuming from the handoff") and ends its turn; it starts no other tool call. After the turn ends the compaction runs, the `then` text arrives as the next
 prompt, and `mcp__selfctl__status` (or the last row of `var/lib/selfctl/<session>.jsonl`) shows `confirmed: true` with `tokensBefore` and `tokensAfter`. A refusal comes back as an error:
 a no-compact lane (`chat`, `conversation`) stops there and does not retry; a too-soon refusal says when to try again. `/clear` is for a TRUE topic switch (Isaac voice 2026-12-11 05:27: clear at true topic switches; before that: compact, never clear, 2026-11-16): write the handoff and

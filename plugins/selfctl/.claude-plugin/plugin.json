@@ -1,6 +1,6 @@
 {
   "name": "selfctl",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Lets an agent run a safe slash command (compact, clear, effort, model, ...) on its own session through a tool, with limits and a confirmation log",
   "author": { "name": "Isaac Robinson" },
   "keywords": ["mod", "compact", "slash-command", "self-control"],
@@ -26,8 +26,8 @@
     "compactGrowthK": {
       "type": "number",
       "title": "Growth before a compaction (k tokens)",
-      "description": "mcp__selfctl__run refuses a compact until the context has grown this many k since the session started or last compacted (self-compact --taskend's +150k rule). override:true skips it. 0 = off.",
-      "default": 150
+      "description": "mcp__selfctl__run refuses a compact until the context has grown this many k since the session started or last compacted (self-compact --taskend's +100k rule). override:true skips it. 0 = off.",
+      "default": 100
     },
     "burstLimit": {
       "type": "number",

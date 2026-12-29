@@ -91,7 +91,7 @@ function fake(over: { cfg?: Partial<Config>; files?: Record<string, string>; sur
     maxCompactions: 3,
     compactIntervalMin: 90,
     compactFloorMin: 15,
-    compactGrowthK: 150,
+    compactGrowthK: 100,
     ctxBaseDir: '/tmp',
     burstLimit: 50,
     burstWindowSec: 60,
@@ -345,13 +345,13 @@ test('15-minute floor: no compaction that soon after the last, override or not',
 
 // ---- growth floor (2026-12-11, gap row 4c: selfctl compacted at +20k..+100k with override at task end) ----------
 
-test('growth floor: a compact under +150k since the base is refused, with the topic-switch alternative', async () => {
+test('growth floor: a compact under +100k since the base is refused, with the topic-switch alternative', async () => {
   const f = fake({ files: { '/tmp/ctx-base-sess-1': '300000' } })
-  f.st.tokens = 400_000 // +100k
+  f.st.tokens = 390_000 // +90k
   const r = await f.call({ command: 'compact', args: 'keep: a' })
   expect(denied(r)).toBe(true)
-  expect((r as { deny: string }).deny).toContain('+150k of growth')
-  expect((r as { deny: string }).deny).toContain('+100k')
+  expect((r as { deny: string }).deny).toContain('+100k of growth')
+  expect((r as { deny: string }).deny).toContain('+90k')
   expect((r as { deny: string }).deny).toContain('self-compact --handoff')
   expect(f.ctl._queue().length).toBe(0)
   f.st.tokens = 460_000 // +160k
@@ -383,9 +383,9 @@ test('growth floor: 0 turns it off; the interval refusal no longer offers overri
   expect((r as { deny: string }).deny).not.toContain('+75k')
 })
 
-test('the tool description says 150k and keeps override for the person, not the task end', () => {
+test('the tool description says 100k and keeps override for the person, not the task end', () => {
   const d = runDescription(['compact'])
-  expect(d).toContain('+150k')
+  expect(d).toContain('+100k')
   expect(d).not.toContain('+75k')
   expect(d).toContain('never for a task end')
   expect(d).toContain('self-compact --handoff')

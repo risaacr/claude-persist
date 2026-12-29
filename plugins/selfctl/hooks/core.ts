@@ -32,7 +32,7 @@ export type Config = {
   maxCompactions: number // per session id
   compactIntervalMin: number // per lane (or session id with no lane); override bypasses it
   compactFloorMin: number // never lifted, not even by override: no compaction this soon after the last
-  compactGrowthK: number // a compact needs this many k of growth since the session started or last compacted (self-compact's +150k rule); override skips it. 0 = off
+  compactGrowthK: number // a compact needs this many k of growth since the session started or last compacted (self-compact's +100k rule); override skips it. 0 = off
   ctxBaseDir: string // where the prompt hook keeps /tmp/ctx-base-<session> (the growth base self-compact also reads)
   burstLimit: number // requests per window, per session
   burstWindowSec: number
@@ -501,7 +501,7 @@ export function runDescription(allowed: readonly string[]): string {
     'for rename: the new name). The command is queued and runs when THIS turn ends, so call it ' +
     'as the last action of the turn and then end the turn with one short line. then: optional plain-text prompt (not starting with "/") that is ' +
     'submitted as your next prompt after the command has run, e.g. after compact or clear so you keep working; without it you wait for a new prompt. ' +
-    'Limits: compact needs +150k of growth since the session started or last compacted (the same rule as self-compact --taskend), no hourly limit (none within 5 minutes of the last), never on a lane listed in no-compact-lanes (clear too), a few requests per minute; ' +
+    'Limits: compact needs +100k of growth since the session started or last compacted (the same rule as self-compact --taskend), no hourly limit (none within 5 minutes of the last), never on a lane listed in no-compact-lanes (clear too), a few requests per minute; ' +
     'override: true skips the growth floor and the 5-minute wait and is for when the person asked you to compact now, never for a task end; never inside 5 minutes of the last compaction. ' +
     'At a true topic switch do not compact: write the handoff and use `self-compact --handoff <file>`. Ask for a summary under 4k tokens that points at files. ' +
     (unsafe.length
